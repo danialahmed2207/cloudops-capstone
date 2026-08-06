@@ -75,7 +75,7 @@ jobs:
             cd ~/cloudops-capstone
             git fetch origin main
             git reset --hard origin/main
-            bash scripts/deploy-staging.sh
+            bash scripts/deploy-server.sh
           '
 
       - name: Healthcheck (Deploy nur als erfolgreich werten, wenn App antwortet)

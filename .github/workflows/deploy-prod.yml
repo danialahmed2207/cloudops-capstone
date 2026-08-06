@@ -5,6 +5,7 @@ on:
     tags: ["v*"]          # <- Prod nur bei Version-Tag (z. B. v1.0.0)
 
 jobs:
+  # Test-Gate 1: Backend-Tests
   test:
     runs-on: ubuntu-latest
     defaults:
@@ -18,14 +19,36 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pytest
 
-  deploy-prod:
-    needs: test
+  # Test-Gate 2: Frontend-Build
+  build-frontend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  deploy-prod:
+    # Deploy nur bei gruenen Gates
+    needs: [test, build-frontend]
+    runs-on: ubuntu-latest
+    environment: production
     env:
       SSH_USER: ubuntu
       PROD_IPS: ${{ secrets.EC2_IPS_PROD }}   # mehrere IPs, leerzeichen-getrennt
+      ALB_DNS: ${{ vars.ALB_DNS_NAME }}
+      SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
     steps:
+      # Slack optional: nur bei gesetztem Secret
       - name: Slack – started
+        if: ${{ env.SLACK_WEBHOOK != '' }}
         uses: slackapi/slack-github-action@v3.0.3
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -44,13 +67,45 @@ jobs:
       - name: Deploy auf alle Prod-Server (Schleife)
         run: |
           for IP in $PROD_IPS; do
-            echo "Deploy auf $IP"
+            echo "=== Deploy auf $IP ==="
             ssh-keyscan -H "$IP" >> ~/.ssh/known_hosts
-            ssh -i ~/.ssh/id_rsa $SSH_USER@$IP "echo 'Deploy-Schritt hier ergaenzen'"
+            ssh -i ~/.ssh/id_rsa "$SSH_USER@$IP" '
+              set -e
+              if [ ! -d ~/cloudops-capstone ]; then
+                git clone -q https://github.com/danialahmed2207/cloudops-capstone.git ~/cloudops-capstone
+              fi
+              bash ~/cloudops-capstone/scripts/deploy-server.sh
+            '
           done
 
+      - name: Healthcheck pro Server
+        run: |
+          for IP in $PROD_IPS; do
+            ok=""
+            for i in $(seq 1 12); do
+              if curl -fsS "http://$IP/api/health" | grep -q '"status":"ok"'; then
+                echo "$IP: Health OK nach $((i*10))s"; ok=1; break
+              fi
+              sleep 10
+            done
+            [ -n "$ok" ] || { echo "$IP: Healthcheck fehlgeschlagen"; exit 1; }
+          done
+
+      - name: Healthcheck ueber den Load Balancer
+        run: |
+          for i in $(seq 1 18); do
+            if curl -fsS "http://$ALB_DNS/api/health" | grep -q '"status":"ok"'; then
+              echo "ALB-Health OK: http://$ALB_DNS"
+              exit 0
+            fi
+            echo "Warte auf ALB ($i/18)..."
+            sleep 10
+          done
+          echo "ALB-Healthcheck fehlgeschlagen"
+          exit 1
+
       - name: Slack – success
-        if: ${{ success() }}
+        if: ${{ success() && env.SLACK_WEBHOOK != '' }}
         uses: slackapi/slack-github-action@v3.0.3
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -59,7 +114,7 @@ jobs:
             {"text": "✅ PRODUCTION erfolgreich (Tag: ${{ github.ref_name }})"}
 
       - name: Slack – failure
-        if: ${{ failure() }}
+        if: ${{ failure() && env.SLACK_WEBHOOK != '' }}
         uses: slackapi/slack-github-action@v3.0.3
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}

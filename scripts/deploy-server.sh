@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Einziger offizieller Deploy-Befehl fuer den Staging-Server.
-# Wird vom GitHub-Actions-Workflow (deploy-staging.yml) per SSH aufgerufen
-# und kann manuell genauso genutzt werden:
-#   ssh -i ~/.ssh/cloudops-capstone ubuntu@<STAGING_IP> 'bash ~/cloudops-capstone/scripts/deploy-staging.sh'
+# Einziger offizieller Deploy-Befehl fuer Staging- UND Production-Server.
+# Wird von den GitHub-Actions-Workflows per SSH aufgerufen und kann manuell
+# genauso genutzt werden:
+#   ssh -i ~/.ssh/cloudops-capstone ubuntu@<SERVER_IP> 'bash ~/cloudops-capstone/scripts/deploy-server.sh'
 #
 # Hintergrund: Der Compose-Aufruf braucht IMMER beide Dateien (-f docker-compose.yml
 # -f docker-compose.staging.yml). Ohne den Staging-Override bindet das Frontend
