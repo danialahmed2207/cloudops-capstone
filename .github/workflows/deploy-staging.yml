@@ -75,7 +75,7 @@ jobs:
             cd ~/cloudops-capstone
             git fetch origin main
             git reset --hard origin/main
-            docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+            bash scripts/deploy-staging.sh
           '
 
       - name: Healthcheck (Deploy nur als erfolgreich werten, wenn App antwortet)
