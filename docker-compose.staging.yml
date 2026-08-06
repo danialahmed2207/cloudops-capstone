@@ -11,5 +11,7 @@ services:
 
   frontend:
     restart: unless-stopped
-    ports:
+    # !override: ersetzt die Port-Liste aus docker-compose.yml (8080),
+    # statt sie anzuhaengen – auf EC2 soll nur Port 80 gebunden werden.
+    ports: !override
       - "80:80"
