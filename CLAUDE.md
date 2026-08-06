@@ -1,56 +1,85 @@
-# CLAUDE.md – Kontext für Claude Code
+# CLAUDE.md – Arbeitskontext für CloudOps Capstone
 
-Diese Datei gibt Claude Code den Kontext für dieses Projekt. Beim Start im Terminal `claude` in diesem Ordner ausführen – Claude liest diese Datei automatisch.
+## Projektziel
 
-## Projekt
+CloudOps Capstone ist eine kleine Aufgaben- und Ticketverwaltung. Der fachliche
+Schwerpunkt liegt auf einer nachvollziehbaren DevOps-Lösung für Portfolio,
+Bewerbungen und IHK-Abschlusspräsentation: Tests, Container, Infrastructure as
+Code, Staging, Production, Monitoring und kontrollierter Abbau.
 
-CloudOps Capstone – Modul-4-Abschlussprojekt (Syntax Institut, Danial Ahmed). Eine kleine Web-App (Aufgaben-/Ticket-Verwaltung) mit dem Fokus auf einer vollständigen, professionellen CI/CD-Pipeline auf AWS. Das Ziel ist NICHT eine komplexe App, sondern eine saubere DevOps-Automatisierung als Vorzeige-Projekt für Bewerbungen (Junior Cloud/DevOps).
+## Aktueller verifizierter Stand (06.08.2026)
 
-## Pflichtbausteine (müssen erfüllt sein)
+- Backend: FastAPI/SQLModel/SQLite, 10 Pytest-Tests.
+- Frontend: React/Vite, über Nginx mit `/api` verbunden.
+- Container: Multi-Stage-Dockerfiles und Compose-Stack.
+- Terraform Remote State: S3-Bucket
+  `cloudops-capstone-tfstate-danial-2026`, verschlüsselt, versioniert und nicht
+  öffentlich.
+- Staging: 1 Terraform-EC2, erfolgreicher Actions-Lauf
+  `31096259044`, temporäre IP `18.185.95.188`.
+- Monitoring: 2 CloudWatch-Alarme, SNS-Topic und E-Mail-Subscription.
+- Production: Tag `v1.0.0`, erfolgreicher Actions-Lauf `31103153442`, 2 EC2 in
+  2 Availability Zones hinter einem Application Load Balancer.
+- Production-ALB:
+  `cloudops-capstone-prod-alb-983129731.eu-central-1.elb.amazonaws.com`.
 
-- Frontend: React (Vite)
-- Backend: FastAPI (Python) + DB (SQLite für MVP, RDS/PostgreSQL als Ausbau)
-- DevOps: GitHub Actions + Terraform
-- Hosting: AWS
+## Nicht mit dem Capstone vermischen
 
-## Zielarchitektur
+Der manuell erstellte `Danial_server` (`i-0b419ae00b9c874a5`, alte öffentliche
+IP `3.70.225.254`, Default-VPC `172.31.0.0/16`) gehört zum separaten alten
+`ci-cd-projekt`. Nicht importieren, nicht terminieren und nicht als Capstone-Host
+verwenden.
 
-```
-git push (main)      → GitHub Actions: Tests → Build → Deploy STAGING (1 EC2)
-git tag v1.x.x       → GitHub Actions: Deploy PRODUCTION (mehrere EC2)
-Terraform            → VPC, Subnets, Security Groups, EC2, S3 (Remote State)
-Docker               → App als Image (Multi-Stage, nginx:alpine)
-Slack Webhook        → Nachricht bei Start / Success / Failure
-```
+## Arbeitsregeln
 
-## Wichtige Konventionen (aus dem Unterricht)
+1. Vor Änderungen echten Git- und AWS-Zustand prüfen.
+2. Keine neuen Projektkopien, ZIPs oder parallelen Präsentationen erzeugen.
+3. Sichere Leseprüfungen bündeln; nur vor wichtigen Meilensteinen fragen:
+   - Stoppen oder Löschen von AWS-Ressourcen
+   - `terraform apply`
+   - Production-Deployment/Tag
+   - Merge nach `main`
+   - `terraform destroy`
+4. Terraform lokal immer mit `AWS_PROFILE=cloudops-capstone` ausführen.
+5. Keine Secrets, privaten Schlüssel, `.tfstate`-, `.env`-, `.pem`-, `.db`- oder
+   Cache-Dateien committen.
+6. `infra/bootstrap/terraform.tfstate` weder committen noch unkontrolliert
+   löschen.
+7. Änderungen auf einem Feature-Branch committen; keine fremden Änderungen
+   aufnehmen.
 
-- Terraform-Dateien getrennt: `main.tf`, `variables.tf`, `outputs.tf`, `backend.tf`.
-- Remote State im S3-Bucket (global eindeutiger Name!). `.tfstate` NIE committen.
-- Test-Job als Gate: Deploy-Job nutzt `needs: <testjob>` → Deploy nur bei grünen Tests.
-- Staging-Trigger: `push` auf `main`. Prod-Trigger: Tag `v*`.
-- Secrets in GitHub: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `SSH_PRIVATE_KEY`, `SLACK_WEBHOOK_URL`.
-- Kleinschrittig arbeiten: großes Feature in ~10 Teilaufgaben zerlegen, jeden Schritt einzeln testen.
-- `terraform destroy` als manueller `workflow_dispatch`-Job → Kosten sparen (Free Tier!).
+## CI/CD-Konventionen
 
-## Arbeitsreihenfolge (Vorschlag)
+- Push auf `main` → Backend-Tests + Frontend-Build → Staging-Deploy.
+- Tag `v*` → dieselben Gates → Deploy auf beide Production-Server →
+  Host- und ALB-Healthchecks.
+- Beide Deployments verwenden `scripts/deploy-server.sh` und die Compose-Dateien
+  `docker-compose.yml` + `docker-compose.staging.yml`.
+- Slack ist optional. Ohne `SLACK_WEBHOOK_URL` werden die Schritte übersprungen.
+- GitHub Actions verwendet SSH, weil im Student/Sandbox-Kontext kein dauerhaftes
+  IAM-OIDC-Setup vorausgesetzt wird.
 
-1. [x] Backend (FastAPI) lokal lauffähig + pytest grün
-2. [x] Frontend (React/Vite) mit Anbindung ans Backend
-3. [x] Docker (Multi-Stage) für Frontend & Backend
-4. [ ] Terraform-Infra lokal `plan`/`apply` testen
-5. [ ] GitHub Actions Staging (Test-Gate + Deploy)
-6. [ ] GitHub Actions Production (Tag `v*`) + Slack
-7. [ ] Doku + Architektur-Diagramm + Kostenkapitel (für IHK-Präsentation)
+## Bekannte Architekturgrenzen
 
-## Dev-Umgebung: Stolperfallen (externe LaCie-Platte, exFAT, Doppelpunkt im Pfad)
+- Nur HTTP; kein TLS/ACM.
+- SSH-CIDR derzeit breit für GitHub-hosted Runner.
+- Production-EC2 sind zusätzlich direkt über Port 80 erreichbar.
+- SQLite ist pro Instanz lokal. Hinter zwei EC2 gibt es deshalb keinen
+  gemeinsamen Datenbestand; RDS/PostgreSQL ist der nächste sinnvolle Ausbau.
+- Production ist ein zeitlich begrenzter Nachweis und soll nach Screenshots und
+  Präsentation wieder entfernt werden.
 
-- Python-venv liegt in `~/.venvs/cloudops-backend` (venv verweigert Pfade mit `:`).
-- npm-Scripts rufen `node node_modules/vite/bin/vite.js` direkt auf (PATH bricht am `:`).
-- `vite.config.js` hat `server.fs.strict: false` (Vite hält den `:`-Pfad für ein Windows-Laufwerk).
-- SQLite-Engine nutzt `NullPool` (offene Handles auf exFAT werden nach ~10 s readonly).
-- Details im README, Abschnitt „Besonderheiten dieser Dev-Umgebung“.
+## Offene Freigabepunkte
 
-## Kosten-Hinweis
+- Dokumentation und Präsentation auf Feature-Branch prüfen/mergen.
+- Fehlende bereinigte AWS-Konsolenbilder ergänzen.
+- Anschließend Production oder gesamte Capstone-Infrastruktur nach
+  `docs/cleanup.md` abbauen.
+- S3-State-Bucket standardmäßig behalten.
 
-EC2 im Free Tier (t3.micro/nano), Infra nach dem Üben per `terraform destroy` abbauen.
+## Dev-Umgebung: bekannte lokale Stolperfallen
+
+- Python-venv bei Bedarf außerhalb eines Pfads mit Doppelpunkt anlegen.
+- Die exFAT-/macOS-Sonderfälle sind in `docs/lessons-learned.md` dokumentiert.
+- Vor Docker-Builds auf der externen Platte räumt `scripts/docker-up.sh`
+  AppleDouble-Dateien auf.

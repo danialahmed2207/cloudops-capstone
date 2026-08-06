@@ -60,14 +60,46 @@ als non-root-User.
 
 **Fix:** `COPY --chown=appuser:appuser . .` im Backend-Dockerfile.
 
-## 5. CI: Test-Job grün, Deploy rot
+## 5. CI: vom roten Zwischenstand zum grünen End-to-End-Lauf
 
-Der erste GitHub-Actions-Lauf zeigt genau das Pipeline-Design: Der **test-Job läuft grün
-durch** (Checkout → Python → Dependencies → pytest), der **deploy-staging-Job scheitert**,
-weil die Secrets (`SLACK_WEBHOOK_URL`, `EC2_IP_STAGING`, `SSH_PRIVATE_KEY`) noch nicht
-gesetzt sind. Das Test-Gate (`needs: test`) funktioniert; der Deploy wartet auf die
-Infrastruktur aus Terraform. So ist der rote Lauf kein Bug, sondern der sichtbare
-Zwischenstand: Anwendung fertig, Infrastruktur im Aufbau.
+Der erste GitHub-Actions-Lauf hatte bereits einen grünen Test-Job, aber ein rotes
+Deployment: Infrastruktur und SSH-Secrets waren zu diesem Zeitpunkt noch nicht
+vollständig eingerichtet. Das war ein echter Zwischenstand und wurde nicht als
+erfolgreiches Deployment ausgegeben.
+
+Nach Terraform-Apply, sauber benannten GitHub-Secrets und einem gemeinsamen
+Deploy-Skript waren beide Strecken grün:
+
+- [Staging-Run 31096259044](https://github.com/danialahmed2207/cloudops-capstone/actions/runs/31096259044)
+- [Production-Run 31103153442](https://github.com/danialahmed2207/cloudops-capstone/actions/runs/31103153442)
+
+Die wichtigste Erkenntnis: Ein grüner Test-Job beweist Codequalität, aber erst
+der nachgelagerte Healthcheck beweist, dass die Anwendung auf dem Zielsystem
+wirklich erreichbar ist.
+
+## 6. Staging war deployed, aber auf dem falschen Port erreichbar
+
+**Symptom:** Die Container liefen, trotzdem scheiterte der öffentliche
+Healthcheck. Die Security Group erlaubte Port 80, während der Compose-Stack ohne
+korrekten Server-Override weiterhin den lokalen Entwicklungsport 8080 band.
+
+**Ursache:** Docker Compose kombiniert Listen standardmäßig. Außerdem war der
+korrekte Aufruf mit beiden Compose-Dateien nicht an jeder Stelle identisch.
+
+**Fix:**
+
+1. Ein einziges Deploy-Skript (`scripts/deploy-server.sh`) ist jetzt der
+   verbindliche Weg für Staging und Production.
+2. Es ruft immer beide Dateien auf:
+   `docker-compose.yml` und `docker-compose.staging.yml`.
+3. Der Server-Override verwendet `!override`, damit Port 8080 vollständig durch
+   `80:80` ersetzt wird.
+4. Der GitHub-Actions-Lauf wird erst nach einem erfolgreichen
+   `/api/health` grün.
+
+**Recovery-Nachweis:** Nach dem korrigierten Compose-Aufruf wurden die Container
+neu gebaut; der Healthcheck antwortete wieder mit `{"status":"ok"}`. Damit ist
+nicht nur das Deployment, sondern auch der Wiederherstellungsweg dokumentiert.
 
 ## Übertragbare Erkenntnisse
 
@@ -79,3 +111,7 @@ Zwischenstand: Anwendung fertig, Infrastruktur im Aufbau.
 3. **Umgebung ist Teil des Systems.** Dateisystem (exFAT), Pfadnamen und Betriebssystem
    verhalten sich wie ungeschriebene Abhängigkeiten – genau darum lohnen sich Docker
    (identische Umgebung überall) und CI auf einem sauberen Runner.
+4. **Ein offizieller Deploypfad verhindert Konfigurationsdrift.** Derselbe Befehl
+   muss lokal, in Staging und Production dieselben Compose-Dateien verwenden.
+5. **Ein Release ist erst nach dem Betriebscheck fertig.** Build und Containerstart
+   reichen nicht; der HTTP-Healthcheck ist Teil der Definition of Done.
