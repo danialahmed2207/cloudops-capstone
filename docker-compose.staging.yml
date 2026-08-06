@@ -1,0 +1,15 @@
+# Staging-/Production-Override für den EC2-Einsatz:
+#   docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+#
+# - Frontend auf Standard-HTTP-Port 80 (passt zur Security Group und staging_url)
+# - restart: unless-stopped → Container starten nach Instanz-Reboot automatisch neu
+# Lokal bleibt alles beim Dev-Port 8080 (nur docker-compose.yml verwenden).
+
+services:
+  backend:
+    restart: unless-stopped
+
+  frontend:
+    restart: unless-stopped
+    ports:
+      - "80:80"
