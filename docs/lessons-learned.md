@@ -69,6 +69,46 @@ gesetzt sind. Das Test-Gate (`needs: test`) funktioniert; der Deploy wartet auf 
 Infrastruktur aus Terraform. So ist der rote Lauf kein Bug, sondern der sichtbare
 Zwischenstand: Anwendung fertig, Infrastruktur im Aufbau.
 
+## 6. Container läuft, App bleibt unerreichbar: falscher Compose-Override
+
+**Datum:** 06.08.2026 (echter Zwischenfall während der Produktions-Phase)
+
+**Symptom:** Nach einem simulierten Ausfall (`docker compose stop backend`) wurde der
+Container zwar wieder gestartet, aber die App blieb von außen unerreichbar. Externer
+Healthcheck lieferte `HTTP 000` statt `{"status":"ok"}`.
+
+**Erster Recovery-Versuch (fehlgeschlagen):**
+```bash
+docker compose up -d   # nur die Basis-Datei, OHNE docker-compose.staging.yml
+```
+Container liefen, aber der Frontend-Port war falsch. `docker ps` zeigte:
+```
+0.0.0.0:8080->80/tcp   # statt 0.0.0.0:80->80/tcp
+```
+Die Security Group erlaubt nur Port 80 und 22 — 8080 war blockiert.
+
+**Ursache:** Die Basis-`docker-compose.yml` bindet den Dev-Port `8080:80` (für lokale
+Entwicklung). Der Staging-Override `docker-compose.staging.yml` überschreibt das zu
+`80:80`. Ohne den Override wird die falsche Port-Mapping-Konfiguration verwendet.
+
+**Fix:** `scripts/deploy-server.sh` ist jetzt der einzige offizielle Deploy-Pfad
+(GitHub Actions + manuell) und enthält immer beide Dateien:
+```bash
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+```
+
+**Gegenmaßnahme:** Der Vorfall ist zusätzlich in `docs/nachweise/nachweis-monitoring.md`
+unter „Fehler- und Wiederherstellungsfall“ dokumentiert.
+
+## Übertragbare Erkenntnisse
+
+Der erste GitHub-Actions-Lauf zeigt genau das Pipeline-Design: Der **test-Job läuft grün
+durch** (Checkout → Python → Dependencies → pytest), der **deploy-staging-Job scheitert**,
+weil die Secrets (`SLACK_WEBHOOK_URL`, `EC2_IP_STAGING`, `SSH_PRIVATE_KEY`) noch nicht
+gesetzt sind. Das Test-Gate (`needs: test`) funktioniert; der Deploy wartet auf die
+Infrastruktur aus Terraform. So ist der rote Lauf kein Bug, sondern der sichtbare
+Zwischenstand: Anwendung fertig, Infrastruktur im Aufbau.
+
 ## Übertragbare Erkenntnisse
 
 1. **Grüne Tests ≠ lauffähiges System.** Die Tests liefen gegen eine In-Memory-DB und

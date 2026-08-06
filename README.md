@@ -94,6 +94,34 @@ dort gibt es normale Pfade und Dateisysteme.
 ## Setup-Checkliste
 
 - [x] Backend anlegen (FastAPI + pytest)
+- [x] GitHub-Repo erstellen und pushen
+- [x] GitHub Secrets setzen (AWS-Keys, SSH-Key, Slack-Webhook)
+- [x] Terraform Remote-State-Bucket-Namen in `infra/backend.tf` eintragen
+- [x] Erste EC2 für Staging bereitstellen
+- [x] GitHub Actions Pipeline (Staging) zum Laufen bringen
+- [x] Terraform Production-Infrastruktur (ALB, 2× EC2) aufbauen
+- [x] GitHub Actions Production-Pipeline (Tag-Deploy) einrichten
+- [x] Monitoring & Alerting (CloudWatch + SNS) via Terraform
+- [x] Produktions-Release (Tag `v1.0.0`) erfolgreich deployt
+
+## Live-Systeme (Stand 06.08.2026)
+
+| Umgebung | URL | Status |
+|---|---|---|
+| Staging | http://18.185.95.188 | ✅ Live |
+| Production (ALB) | http://cloudops-capstone-prod-alb-983129731.eu-central-1.elb.amazonaws.com | ✅ Live |
+
+## Nachweise & Dokumentation
+
+Alle Nachweise mit echten Kommando-Ausgaben befinden sich unter `docs/nachweise/`:
+
+- [`docs/nachweise/nachweis-staging.md`](docs/nachweise/nachweis-staging.md) — Staging-Deployment, CRUD-Tests, Reboot-Verhalten
+- [`docs/nachweise/nachweis-production.md`](docs/nachweise/nachweis-production.md) — Production-Deploy (Tag v1.0.0), ALB-Health, Target-Group
+- [`docs/nachweise/nachweis-monitoring.md`](docs/nachweise/nachweis-monitoring.md) — CloudWatch Alarme, Recovery-Fall, Container-Logs
+- [`docs/lessons-learned.md`](docs/lessons-learned.md) — Echte Probleme mit Original-Fehlermeldungen und Lösungswegen
+- [`docs/demo-drehbuch.md`](docs/demo-drehbuch.md) — Ablaufplan für die Live-Demo am Präsentationstag
+
+- [x] Backend anlegen (FastAPI + pytest)
 - [ ] GitHub-Repo erstellen und pushen
 - [ ] GitHub Secrets setzen (AWS-Keys, SSH-Key, Slack-Webhook)
 - [ ] Terraform Remote-State-Bucket-Namen in `infra/backend.tf` eintragen
