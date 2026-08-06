@@ -5,6 +5,7 @@ on:
     branches: [main]
 
 jobs:
+  # Test-Gate 1: Backend-Tests muessen gruen sein
   test:
     runs-on: ubuntu-latest
     defaults:
@@ -20,14 +21,37 @@ jobs:
       - name: Run tests
         run: pytest
 
-  deploy-staging:
-    needs: test          # <- Test-Gate: Deploy nur, wenn Tests grün sind
+  # Test-Gate 2: Frontend muss fehlerfrei bauen
+  build-frontend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+
+  deploy-staging:
+    # Deploy nur, wenn BEIDE Gates gruen sind
+    needs: [test, build-frontend]
+    runs-on: ubuntu-latest
+    environment: staging
     env:
       SSH_USER: ubuntu
       STAGING_IP: ${{ secrets.EC2_IP_STAGING }}
+      SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
     steps:
+      # Slack optional: Schritte laufen nur, wenn das Secret gesetzt ist
       - name: Slack – started
+        if: ${{ env.SLACK_WEBHOOK != '' }}
         uses: slackapi/slack-github-action@v3.0.3
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -44,12 +68,31 @@ jobs:
           chmod 600 ~/.ssh/id_rsa
           ssh-keyscan -H "$STAGING_IP" >> ~/.ssh/known_hosts
 
-      - name: Deploy (Platzhalter – hier Docker/Nginx-Deploy einbauen)
+      - name: Deploy per SSH (git + docker compose)
         run: |
-          ssh -i ~/.ssh/id_rsa $SSH_USER@$STAGING_IP "echo 'Deploy-Schritt hier ergaenzen'"
+          ssh -i ~/.ssh/id_rsa "$SSH_USER@$STAGING_IP" '
+            set -e
+            cd ~/cloudops-capstone
+            git fetch origin main
+            git reset --hard origin/main
+            docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+          '
+
+      - name: Healthcheck (Deploy nur als erfolgreich werten, wenn App antwortet)
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "http://$STAGING_IP/api/health" | grep -q '"status":"ok"'; then
+              echo "Healthcheck OK nach $((i*10))s"
+              exit 0
+            fi
+            echo "Warte auf App ($i/12)..."
+            sleep 10
+          done
+          echo "Healthcheck fehlgeschlagen – Deployment fehlerhaft"
+          exit 1
 
       - name: Slack – success
-        if: ${{ success() }}
+        if: ${{ success() && env.SLACK_WEBHOOK != '' }}
         uses: slackapi/slack-github-action@v3.0.3
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -58,7 +101,7 @@ jobs:
             {"text": "✅ STAGING erfolgreich – ${{ github.actor }}"}
 
       - name: Slack – failure
-        if: ${{ failure() }}
+        if: ${{ failure() && env.SLACK_WEBHOOK != '' }}
         uses: slackapi/slack-github-action@v3.0.3
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
